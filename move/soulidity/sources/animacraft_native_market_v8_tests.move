@@ -98,13 +98,35 @@ fun exercise_settlement(mode: u8) {
     assert!(protocol_amount == price * 250 / 10000 && creator_amount == price * (creator_bps as u64) / 10000
         && source_amount == price * (source_bps as u64) / 10000
         && seller_amount + protocol_amount + creator_amount + source_amount == price, 102);
-    let listing_id = object::id(&listing);
+    let mut listing_id = object::id(&listing);
+    let saved_commitment = market::animacraft_v8_soul_sale_quote_commitment(&config, &provenance, &state, &listing);
     market::finalize_soul_listing(listing);
     ts::return_shared(state);
     ts::return_immutable(provenance);
     ts::return_shared(seller_kiosk);
     ts::return_shared(registry);
     ts::return_to_sender(&scenario, seller_cap);
+
+    if (mode == 31) {
+        scenario.next_tx(PLAYER);
+        let mut state = ts::take_shared_by_id<SoulState>(&scenario, state_id);
+        let mut old_listing = ts::take_shared_by_id<SoulListing>(&scenario, listing_id);
+        let mut seller = ts::take_shared_by_id<Kiosk>(&scenario, seller_kiosk_id);
+        let cap = ts::take_from_sender<PersonalKioskCap>(&scenario);
+        let registry = ts::take_shared<KioskRegistry>(&scenario);
+        let provenance = ts::take_immutable<NativeSoulBindingV8>(&scenario);
+        market::cancel_animacraft_v8_soul_listing(&mut seller, &cap, &mut state, &mut old_listing);
+        let new_listing = market::list_animacraft_v8_soul_fixed_price(&config, &registry, &provenance,
+            &mut seller, &cap, &mut state, price, scenario.ctx());
+        listing_id = object::id(&new_listing);
+        market::finalize_soul_listing(new_listing);
+        ts::return_shared(old_listing);
+        ts::return_shared(state);
+        ts::return_shared(seller);
+        ts::return_shared(registry);
+        ts::return_immutable(provenance);
+        ts::return_to_sender(&scenario, cap);
+    };
 
     scenario.next_tx(if (mode == 11 || mode == 12 || mode == 23) PLAYER else BUYER);
     let mut state = ts::take_shared_by_id<SoulState>(&scenario, state_id);
@@ -131,8 +153,31 @@ fun exercise_settlement(mode: u8) {
             soul_id, state_id, PLAYER, BUYER, creator_bps, source_bps, scenario.ctx())) else option::none();
         let selected_provenance = if (alternate.is_some()) alternate.borrow() else &provenance;
         let payment = coin::mint_for_testing<USDC>(if (mode == 14) price - 1 else price, scenario.ctx());
-        market::buy_animacraft_v8_soul_fixed_price(&config, &registry, &policy, selected_provenance,
-            &mut seller_kiosk, &mut buyer_kiosk, &buyer_cap, &mut state, &mut listing, payment, scenario.ctx());
+        if (mode >= 24) {
+            let mut commitment = market::animacraft_v8_soul_sale_quote_commitment(
+                &config, selected_provenance, &state, &listing);
+            if (mode == 31) commitment = saved_commitment;
+            if (mode == 25) market::update_config_v2_fee_recipient(&mut config, &admin, MAKER);
+            if (mode == 26) *commitment.borrow_mut(0) = commitment[0] ^ 1;
+            if (mode == 28) {
+                let cap = ts::take_from_address<PersonalKioskCap>(&scenario, PLAYER);
+                market::cancel_animacraft_v8_soul_listing(&mut seller_kiosk, &cap, &mut state, &mut listing);
+                ts::return_to_address(PLAYER, cap);
+            };
+            let original_commitment = commitment;
+            market::buy_animacraft_v8_soul_fixed_price_quoted(&config, &registry, &policy, selected_provenance,
+                &mut seller_kiosk, &mut buyer_kiosk, &buyer_cap, &mut state, &mut listing,
+                commitment, payment, scenario.ctx());
+            if (mode == 27) {
+                let payment = coin::mint_for_testing<USDC>(price, scenario.ctx());
+                market::buy_animacraft_v8_soul_fixed_price_quoted(&config, &registry, &policy, selected_provenance,
+                    &mut seller_kiosk, &mut buyer_kiosk, &buyer_cap, &mut state, &mut listing,
+                    original_commitment, payment, scenario.ctx());
+            };
+        } else {
+            market::buy_animacraft_v8_soul_fixed_price(&config, &registry, &policy, selected_provenance,
+                &mut seller_kiosk, &mut buyer_kiosk, &buyer_cap, &mut state, &mut listing, payment, scenario.ctx());
+        };
         alternate.destroy!(|binding| output::freeze_native_soul_binding_v8(binding));
         assert!(soul::current_owner(&state) == BUYER && soul::current_kiosk_id(&state) == buyer_kiosk_id
             && soul::ownership_epoch(&state) == 1 && !soul::is_listed(&state), 104);
@@ -170,6 +215,24 @@ fun exercise_settlement(mode: u8) {
             seller_b.burn_for_testing();
         } else assert!(seller_a.value() == seller_amount, 112);
         seller_a.burn_for_testing();
+    };
+    if (mode == 30) {
+        // The first purchase and payouts are already committed in prior turns.
+        scenario.next_tx(BUYER);
+        let mut state = ts::take_shared_by_id<SoulState>(&scenario, state_id);
+        let mut listing = ts::take_shared_by_id<SoulListing>(&scenario, listing_id);
+        let mut seller = ts::take_shared_by_id<Kiosk>(&scenario, seller_kiosk_id);
+        let mut buyer = ts::take_shared_by_id<Kiosk>(&scenario, buyer_kiosk_id);
+        let cap = ts::take_from_sender<PersonalKioskCap>(&scenario);
+        let registry = ts::take_shared<KioskRegistry>(&scenario);
+        let policy = ts::take_shared<TransferPolicy<Soul>>(&scenario);
+        let provenance = ts::take_immutable<NativeSoulBindingV8>(&scenario);
+        let payment = coin::mint_for_testing<USDC>(price, scenario.ctx());
+        market::buy_animacraft_v8_soul_fixed_price_quoted(&config, &registry, &policy, &provenance,
+            &mut seller, &mut buyer, &cap, &mut state, &mut listing, saved_commitment, payment, scenario.ctx());
+        ts::return_shared(state); ts::return_shared(listing);
+        ts::return_shared(seller); ts::return_shared(buyer); ts::return_shared(registry);
+        ts::return_shared(policy); ts::return_immutable(provenance); ts::return_to_sender(&scenario, cap);
     };
     if (mode == 19) {
         // A later seller never replaces either original royalty beneficiary.
@@ -216,6 +279,20 @@ fun exercise_settlement(mode: u8) {
     ts::return_to_sender(&scenario, admin);
     scenario.end();
 }
+
+#[test, expected_failure(abort_code = 3, location = soulidity::market)]
+fun native_market_quoted_purchase_rejects_replay_in_later_transaction() { exercise_settlement(30); }
+#[test, expected_failure(abort_code = 83, location = soulidity::market)]
+fun native_market_quoted_purchase_rejects_old_quote_after_same_price_relist() { exercise_settlement(31); }
+#[test] fun native_market_quoted_purchase_preserves_exact_settlement() { exercise_settlement(24); }
+#[test, expected_failure(abort_code = 83, location = soulidity::market)]
+fun native_market_quoted_purchase_rejects_changed_fee_recipient() { exercise_settlement(25); }
+#[test, expected_failure(abort_code = 83, location = soulidity::market)]
+fun native_market_quoted_purchase_rejects_wrong_commitment() { exercise_settlement(26); }
+#[test, expected_failure(abort_code = 3, location = soulidity::market)]
+fun native_market_quoted_purchase_rejects_replay() { exercise_settlement(27); }
+#[test, expected_failure(abort_code = 3, location = soulidity::market)]
+fun native_market_quoted_purchase_rejects_cancelled_listing() { exercise_settlement(28); }
 
 #[test] fun native_market_settlement_preserves_kiosk_royalties_and_invalidates_grants() { exercise_settlement(0); }
 #[test, expected_failure(abort_code = 75, location = soulidity::market)] fun native_market_rejects_missing_df9() { exercise_settlement(1); }

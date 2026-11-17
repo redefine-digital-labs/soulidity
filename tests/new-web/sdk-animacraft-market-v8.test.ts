@@ -133,3 +133,24 @@ describe('native Soul Market exact SDK transaction assembly', () => {
     expect(amount(tx, moves(tx)[1].arguments[6])).toBe(10001n)
   })
 })
+
+
+it('binds a new purchase to its reviewed on-chain quote while retaining the legacy ABI', async () => {
+  const { buildBuyAnimacraftV8SoulQuotedTx, animacraftV8SoulSaleQuoteCommitment } = await import('../../packages/soulidity-sdk/src/tx/animacraft-market-v8')
+  const input = { configBcs: new Uint8Array([1]), provenanceBcs: new Uint8Array([2]),
+    stateBcs: new Uint8Array([3]), listingBcs: new Uint8Array([4]) }
+  const commitment = animacraftV8SoulSaleQuoteCommitment(input)
+  const tx = buildBuyAnimacraftV8SoulQuotedTx({ ...buy(), quoteCommitment: commitment })
+  const call = moves(tx).at(-1)!
+  expect(call.function).toBe('buy_animacraft_v8_soul_fixed_price_quoted')
+  expect(call.arguments).toHaveLength(11)
+  const pure = tx.getData().inputs[(call.arguments[9] as any).Input].Pure!.bytes
+  expect(bcs.vector(bcs.u8()).parse(fromBase64(pure))).toEqual(Array.from(Buffer.from(commitment, 'hex')))
+  expect(moves(buildBuyAnimacraftV8SoulTx(buy())).at(-1)!.function).toBe('buy_animacraft_v8_soul_fixed_price')
+  for (const key of Object.keys(input)) {
+    expect(animacraftV8SoulSaleQuoteCommitment({ ...input, [key]: new Uint8Array([99]) })).not.toBe(commitment)
+  }
+  expect(() => buildBuyAnimacraftV8SoulQuotedTx({ ...buy(), quoteCommitment: '' })).toThrow('commitment')
+  expect(() => animacraftV8SoulSaleQuoteCommitment({ ...input, stateBcs: new Uint8Array() })).toThrow('BCS')
+  await roundtrip(tx)
+})

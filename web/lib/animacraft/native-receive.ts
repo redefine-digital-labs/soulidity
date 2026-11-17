@@ -151,6 +151,8 @@ export async function attestNativeReceiveTarget(client: SuiGrpcClient, target: N
   return { marketTypes: options.market ? {
     config: origin(native, 'market', 'MarketConfigV2'),
     listing: origin(native, 'market', 'SoulListing'),
+    ...(native.typeOrigins.some(row => row.moduleName === 'market' && row.datatypeName === 'SoulSaleQuoteV1')
+      ? { quote: origin(native, 'market', 'SoulSaleQuoteV1') } : {}),
   } : null, recipeTypes: options.completedRecipe ? {
     key: origin(output, 'output_v8', 'CompleteRecipeKeyV8'),
     snapshot: origin(output, 'output_v8', 'CompleteRecipeSnapshotV8'),

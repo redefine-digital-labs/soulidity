@@ -131,3 +131,5 @@ export * from './private-named-loadout-read'
 export * from './private-wallet-bookmarks'
 export * from './private-wallet-bookmarks-read'
 export * from './mint-content-identity'
+
+export * from './animacraft-soul-delivery'

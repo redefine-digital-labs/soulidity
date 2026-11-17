@@ -1,4 +1,6 @@
 import { Transaction } from '@mysten/sui/transactions'
+import { fromHex, toHex } from '@mysten/sui/utils'
+import { blake2b } from '@noble/hashes/blake2.js'
 import { buildExactPaymentCoin } from './buy'
 import { buildBuyerKioskArgs, finishBuyerKioskArgs } from './shared'
 
@@ -105,12 +107,23 @@ export function buildRepriceAnimacraftV8SoulTx(input: AnimacraftV8SoulListingSco
   return tx
 }
 
-export function buildBuyAnimacraftV8SoulTx(input: {
+export interface AnimacraftV8SoulPurchase {
   target: AnimacraftV8MarketTarget
   soulStateId: string; provenanceBindingId: string; listingId: string; sellerKioskId: string
   priceAtomic: bigint; paymentCoinObjectIds: string[]
   buyerKioskId?: string | null; buyerKioskCapOnChainId?: string | null
-}): Transaction {
+}
+
+export function buildBuyAnimacraftV8SoulTx(input: AnimacraftV8SoulPurchase): Transaction {
+  return buildSoulPurchase(input)
+}
+
+export function buildBuyAnimacraftV8SoulQuotedTx(input: AnimacraftV8SoulPurchase & { quoteCommitment: string }): Transaction {
+  if (!/^[0-9a-f]{64}$/.test(input.quoteCommitment)) throw new Error('Exact quote commitment required')
+  return buildSoulPurchase(input, input.quoteCommitment)
+}
+
+function buildSoulPurchase(input: AnimacraftV8SoulPurchase, quoteCommitment?: string): Transaction {
   const params = structuredClone(input)
   target(params.target); price(params.priceAtomic)
   for (const field of ['soulStateId', 'provenanceBindingId', 'listingId', 'sellerKioskId'] as const) id(params[field], field)
@@ -135,11 +148,31 @@ export function buildBuyAnimacraftV8SoulTx(input: {
       kioskRegistryId: runtime.kioskRegistryId, kioskPackageId: runtime.kioskPackageId,
     } })
   const payment = buildExactPaymentCoin(tx, params.paymentCoinObjectIds, params.priceAtomic)
-  tx.moveCall({ target: call(runtime.soulidityCallablePackageId, 'buy_animacraft_v8_soul_fixed_price'), arguments: [
+  tx.moveCall({ target: call(runtime.soulidityCallablePackageId, quoteCommitment === undefined
+    ? 'buy_animacraft_v8_soul_fixed_price' : 'buy_animacraft_v8_soul_fixed_price_quoted'), arguments: [
     tx.object(runtime.marketConfigV2Id), tx.object(runtime.kioskRegistryId), tx.object(runtime.soulTransferPolicyId),
     tx.object(params.provenanceBindingId), tx.object(params.sellerKioskId), buyer.buyerKiosk, buyer.buyerKioskCap,
-    tx.object(params.soulStateId), tx.object(params.listingId), payment,
+    tx.object(params.soulStateId), tx.object(params.listingId),
+    ...(quoteCommitment === undefined ? [] : [tx.pure.vector('u8', fromHex(quoteCommitment))]), payment,
   ] })
   finishBuyerKioskArgs(tx, buyer)
   return tx
+}
+
+/** The exact four BCS payloads must come from one verified chain read set. */
+export function animacraftV8SoulSaleQuoteCommitment(input: {
+  configBcs: Uint8Array; provenanceBcs: Uint8Array; stateBcs: Uint8Array; listingBcs: Uint8Array
+}): string {
+  const domain = new TextEncoder().encode('soulidity.animacraft-soul-sale-quote.v1')
+  const parts = [domain, input.configBcs, input.provenanceBcs, input.stateBcs, input.listingBcs]
+  if (parts.some(bytes => !(bytes instanceof Uint8Array) || bytes.length === 0)) {
+    throw new Error('Exact nonempty BCS payloads required')
+  }
+  const bytes = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
+  let offset = 0
+  for (const part of parts) {
+    bytes.set(part, offset)
+    offset += part.length
+  }
+  return toHex(blake2b(bytes, { dkLen: 32 }))
 }

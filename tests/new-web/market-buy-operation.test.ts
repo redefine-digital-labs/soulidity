@@ -167,3 +167,28 @@ it('browser purchase journal has its own scope, immutable retirement, verified p
   expect(()=>store.archive(key,{...retired,snapshot:{...retired.snapshot,ownershipEpoch:'4'}})).toThrow('immutable')
   storage.setItem.mockImplementationOnce(()=>{throw new Error('quota')});expect(()=>store.write(key,f.record)).toThrow('quota')
 })
+
+it('requires quote commitments for v2 purchases and preserves the original v1 command graph', async () => {
+  const { buildMarketBuyOperationTransaction } = await import('../../web/lib/animacraft/market-buy-operation')
+  const f = await marketBuyFixture()
+  const snapshot = { ...f.snapshot, schema:'native-market-buy-v2' as const, quoteCommitment:'ab'.repeat(32) }
+  expect(validateMarketBuySnapshot(snapshot)).toEqual(snapshot)
+  const tx = buildMarketBuyOperationTransaction({ snapshot, paymentCoins:f.paymentCoins })
+  expect(tx.getData().commands.filter(command => command.MoveCall?.function === 'buy_animacraft_v8_soul_fixed_price_quoted')).toHaveLength(1)
+  expect(() => validateMarketBuySnapshot({ ...snapshot, quoteCommitment:undefined })).toThrow('quote schema')
+  expect(() => validateMarketBuySnapshot({ ...snapshot, schema:'native-market-buy-v1' })).toThrow('quote schema')
+  expect(() => validateMarketBuyOperationRecord({ ...f.record, snapshot })).toThrow('command graph')
+  expect(validateMarketBuyOperationRecord(f.record)).toEqual(f.record)
+})
+
+it('roundtrips v2 exact payment originals across cold recovery and rejects quote substitution', async () => {
+  const { createMarketBuyFundsOriginal, parseMarketBuyFundsOriginal, marketBuyFundsOriginalReadRecord } = await import('../../web/lib/animacraft/market-buy-funds-original')
+  const f = await marketBuyFixture({ quoteCommitment:'ab'.repeat(32) })
+  expect(validateMarketBuyOperationRecord(f.record)).toEqual(f.record)
+  const original = createMarketBuyFundsOriginal(f.record)
+  expect(original.snapshot.quoteCommitment).toBe('ab'.repeat(32))
+  expect(parseMarketBuyFundsOriginal(JSON.parse(JSON.stringify(original)), f.snapshot.soulId)).toEqual(original)
+  expect(validateMarketBuyOperationRecord(marketBuyFundsOriginalReadRecord(original)).digest).toBe(f.record.digest)
+  expect(() => parseMarketBuyFundsOriginal({ ...original, snapshot:{ ...original.snapshot, quoteCommitment:'cd'.repeat(32) } }, f.snapshot.soulId)).toThrow()
+  expect(() => parseMarketBuyFundsOriginal({ ...original, snapshot:{ ...original.snapshot, quoteCommitment:undefined } }, f.snapshot.soulId)).toThrow()
+})

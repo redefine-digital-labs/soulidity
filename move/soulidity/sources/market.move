@@ -91,11 +91,15 @@ const EMintNonceInvalid: u64 = 79;
 const EMintContentIdentityMismatch: u64 = 80;
 const EMintManifestHashInvalid: u64 = 81;
 const EInitialEnvelopeConfigReserved: u64 = 82;
+const EAnimacraftSoulQuoteMismatch: u64 = 83;
 const VERSION: u64 = 1;
 const MARKET_VERSION_V2: u64 = 2;
 const MARKET_VERSION_ANIMACRAFT_V8: u64 = 8;
 
 public struct MARKET has drop {}
+
+/// ABI marker for clients pinned to this exact package and module bytecode.
+public struct SoulSaleQuoteV1 has drop {}
 
 public struct AnimacraftV8SoulPurchased has copy, drop {
     listing_id: ID,
@@ -691,6 +695,46 @@ public fun buy_animacraft_v8_soul_fixed_price(
         seller_payout, protocol_fee, soul_creator_royalty_bps: listing.creator_royalty_bps,
         soul_creator_royalty, maker_source_royalty_bps, maker_source_royalty,
     });
+}
+
+/// The reviewed quote binds every mutable settlement input and exact listing.
+/// Shared-object serialization makes the check and payment one atomic operation.
+public fun animacraft_v8_soul_sale_quote_commitment(
+    config: &MarketConfigV2,
+    provenance: &NativeSoulBindingV8,
+    state: &SoulState,
+    listing: &SoulListing,
+): vector<u8> {
+    assert_animacraft_native_v8_listing(state, listing);
+    let (_, _, _, _) = quote_animacraft_v8_soul_sale(state, provenance, listing.price);
+    let mut bytes = b"soulidity.animacraft-soul-sale-quote.v1";
+    bytes.append(std::bcs::to_bytes(config));
+    bytes.append(std::bcs::to_bytes(provenance));
+    bytes.append(std::bcs::to_bytes(state));
+    bytes.append(std::bcs::to_bytes(listing));
+    sui::hash::blake2b256(&bytes)
+}
+
+/// Existing retained transactions keep their original ABI. New reviewed quotes
+/// include this guard before consuming either the payment or purchase capability.
+public fun buy_animacraft_v8_soul_fixed_price_quoted(
+    config: &MarketConfigV2,
+    registry: &KioskRegistry,
+    soul_policy: &TransferPolicy<Soul>,
+    provenance: &NativeSoulBindingV8,
+    seller_kiosk: &mut Kiosk,
+    buyer_kiosk: &mut Kiosk,
+    buyer_personal_kiosk_cap: &PersonalKioskCap,
+    state: &mut SoulState,
+    listing: &mut SoulListing,
+    expected_quote_commitment: vector<u8>,
+    payment: Coin<USDC>,
+    ctx: &mut TxContext,
+) {
+    assert!(expected_quote_commitment == animacraft_v8_soul_sale_quote_commitment(
+        config, provenance, state, listing), EAnimacraftSoulQuoteMismatch);
+    buy_animacraft_v8_soul_fixed_price(config, registry, soul_policy, provenance,
+        seller_kiosk, buyer_kiosk, buyer_personal_kiosk_cap, state, listing, payment, ctx);
 }
 
 fun assert_animacraft_native_v8_listing(state: &SoulState, listing: &SoulListing) {

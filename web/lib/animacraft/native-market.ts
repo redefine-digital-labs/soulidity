@@ -1,7 +1,7 @@
 import { bcs } from '@mysten/sui/bcs'
 import type { SuiGrpcClient } from '@mysten/sui/grpc'
 import { deriveDynamicFieldID } from '@mysten/sui/utils'
-import { quoteAnimacraftV8SoulSale } from '@soulidity/sdk'
+import { animacraftV8SoulSaleQuoteCommitment, quoteAnimacraftV8SoulSale } from '@soulidity/sdk'
 import { attestNativeReceiveTarget, decodeNativeBcs, NativeReceiveError, receiveId,
   NativeSoulBcs, NativeSoulStateBcs, NativeSoulBindingBcs, type NativeReceiveTarget } from './native-receive'
 import { EquipmentReadSet, EquipmentPointerBcs } from './native-equipment'
@@ -47,7 +47,7 @@ export async function readNativeMarketSnapshot(client: SuiGrpcClient, target: Na
     const rates={soulCreatorRoyaltyBps:state.creator_royalty_bps,makerSourceRoyaltyBps:binding.rights.maker_source_royalty_bps}
     // Validate rates even before a price has been selected.
     quoteAnimacraftV8SoulSale(1n,rates)
-    let listing:null|{id:string;priceAtomic:string;quote:ReturnType<typeof stringifyQuote>}=null
+    let listing:null|{id:string;priceAtomic:string;quote:ReturnType<typeof stringifyQuote>;quoteCommitment?:string}=null
     if(state.is_listed) {
       if(!input.listingId)throw new NativeReceiveError('NATIVE_MARKET_LISTING_UNAVAILABLE','Live listing lookup is required',409)
       const row=decodeNativeBcs(NativeMarketListingBcs,await reads.read(input.listingId,types.marketTypes!.listing,3))
@@ -59,7 +59,19 @@ export async function readNativeMarketSnapshot(client: SuiGrpcClient, target: Na
       receiveId(row.purchase_cap.id)
       // Current contract forbids listing while DF10 exists, even if empty.
       check(await reads.pointer(stateId)===null,'Listed Soul still has equipment custody')
-      listing={id:row.id,priceAtomic:row.price,quote:stringifyQuote(quoteAnimacraftV8SoulSale(BigInt(row.price),rates))}
+      let quoteCommitment: string | undefined
+      if (types.marketTypes?.quote) {
+        const [configBcs, provenanceBcs, stateBcs, listingBcs] = await Promise.all([
+          reads.read(configId, types.marketTypes.config, 3),
+          reads.read(binding.id, types.bindingType, 4),
+          reads.read(stateId, types.stateType, 3),
+          reads.read(row.id, types.marketTypes.listing, 3),
+        ])
+        check(configBcs && provenanceBcs && stateBcs && listingBcs, 'Missing exact quote BCS')
+        quoteCommitment = animacraftV8SoulSaleQuoteCommitment({ configBcs, provenanceBcs, stateBcs, listingBcs })
+      }
+      listing={id:row.id,priceAtomic:row.price,quote:stringifyQuote(quoteAnimacraftV8SoulSale(BigInt(row.price),rates)),
+        ...(quoteCommitment ? {quoteCommitment} : {})}
     }
     return {schema:'native-market-v1' as const,soulId,stateId,bindingId:binding.id,
       owner:state.current_owner,kioskId:state.current_kiosk_id,ownershipEpoch:state.ownership_epoch,

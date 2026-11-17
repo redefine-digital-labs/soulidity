@@ -1,7 +1,7 @@
 import { bcs } from '@mysten/sui/bcs'
 import { Transaction, TransactionDataBuilder } from '@mysten/sui/transactions'
 import { fromBase58, toBase58, fromBase64, toBase64 } from '@mysten/sui/utils'
-import { buildBuyAnimacraftV8SoulTx } from '@soulidity/sdk'
+import { buildBuyAnimacraftV8SoulQuotedTx, buildBuyAnimacraftV8SoulTx } from '@soulidity/sdk'
 import { validateMarketCancelCheckpoint as validateMarketBuyCheckpoint, type MarketCancelCheckpoint as MarketBuyCheckpoint } from './market-cancel-checkpoint'
 import { NATIVE_MARKET_PAYMENT_COIN_TYPE, type MarketBuySnapshot, type MarketBuyOperationRecord } from './market-buy-types'
 import { readTransactionGasWindow } from '../sui/transaction-gas-window'
@@ -23,7 +23,7 @@ export function marketBuyOperationKey(soulId: string, owner: string) {
 export const terminalMarketBuyOperation = (r: MarketBuyOperationRecord) => ['SUCCEEDED','FAILED','CANCELLED','RETIRED'].includes(r.phase)
 export function validateMarketBuySnapshot(value: unknown): MarketBuySnapshot {
   const s = structuredClone(value) as MarketBuySnapshot; const r=s?.release
-  marketBuyCheck(s?.schema === 'native-market-buy-v1' && r?.network === 'mainnet'
+  marketBuyCheck(['native-market-buy-v1', 'native-market-buy-v2'].includes(s?.schema) && r?.network === 'mainnet'
     && [s.soulId,s.stateId,s.bindingId,s.seller,s.sellerKioskId,s.listingId,s.creator,s.makerCreator,s.protocolFeeRecipient,s.buyer,
       r.protocolConfigId,r.soulidityOriginalPackageId,r.soulidityCallablePackageId,r.marketConfigV2Id,r.kioskRegistryId,r.soulTransferPolicyId,r.kioskPackageId].every(marketBuyId)
     && marketBuyDigest(r.soulidityCallableDigest) && marketBuyUint64(s.ownershipEpoch) && positive(s.priceAtomic)
@@ -40,13 +40,19 @@ export function validateMarketBuySnapshot(value: unknown): MarketBuySnapshot {
   const rates = [s.soulCreatorRoyaltyBps,s.makerSourceRoyaltyBps]
   marketBuyCheck(rates.every(n => Number.isInteger(n) && n>=0 && n<=1000 && n%50===0) && rates[0]+rates[1]<=1000,
     'Invalid native purchase royalty schedule')
+  marketBuyCheck(s.schema === 'native-market-buy-v2'
+    ? typeof s.quoteCommitment === 'string' && /^[0-9a-f]{64}$/.test(s.quoteCommitment)
+    : !Object.hasOwn(s, 'quoteCommitment'), 'Invalid native purchase quote schema')
   return s
 }
 export function buildMarketBuyOperationTransaction(r: Pick<MarketBuyOperationRecord,'snapshot'|'paymentCoins'>) {
   const s=r.snapshot
-  return buildBuyAnimacraftV8SoulTx({ target:s.release,soulStateId:s.stateId,provenanceBindingId:s.bindingId,
+  const input = { target:s.release,soulStateId:s.stateId,provenanceBindingId:s.bindingId,
     listingId:s.listingId,sellerKioskId:s.sellerKioskId,priceAtomic:BigInt(s.priceAtomic),paymentCoinObjectIds:r.paymentCoins.map(c=>c.objectId),
-    buyerKioskId:s.buyerKioskId,buyerKioskCapOnChainId:s.buyerKioskCapId })
+    buyerKioskId:s.buyerKioskId,buyerKioskCapOnChainId:s.buyerKioskCapId }
+  return s.schema === 'native-market-buy-v2'
+    ? buildBuyAnimacraftV8SoulQuotedTx({ ...input, quoteCommitment:s.quoteCommitment! })
+    : buildBuyAnimacraftV8SoulTx(input)
 }
 /** Exact real SDK graph, including merge/split and new-kiosk result wiring.
  * No extra transfer, coin input, gas overlap or unconstrained pure argument. */

@@ -145,7 +145,8 @@ export async function readNativeMarketBuySnapshot(client:SuiGrpcClient,target:Na
   // Registry version records both existing registration changes and absence
   // becoming a registration while later custody/policy evidence is fetched.
   await reads.verify();signal?.throwIfAborted()
-  return {schema:'native-market-buy-v1',soulId:market.soulId,stateId:market.stateId,bindingId:market.bindingId,
+  return {schema:market.listing.quoteCommitment?'native-market-buy-v2':'native-market-buy-v1',
+    ...(market.listing.quoteCommitment?{quoteCommitment:market.listing.quoteCommitment}:{}),soulId:market.soulId,stateId:market.stateId,bindingId:market.bindingId,
     seller:market.owner,sellerKioskId:market.kioskId,ownershipEpoch:market.ownershipEpoch,listingId:market.listing.id,
     priceAtomic:market.listing.priceAtomic,creator:market.creator,makerCreator:market.makerCreator,
     soulCreatorRoyaltyBps:market.soulCreatorRoyaltyBps,makerSourceRoyaltyBps:market.makerSourceRoyaltyBps,

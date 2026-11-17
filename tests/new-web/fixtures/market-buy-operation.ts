@@ -15,8 +15,9 @@ export const buyReceiptBcs=bcs.struct('AnimacraftV8SoulPurchased',{
   price:bcs.u64(),seller_payout:bcs.u64(),protocol_fee:bcs.u64(),soul_creator_royalty_bps:bcs.u16(),soul_creator_royalty:bcs.u64(),
   maker_source_royalty_bps:bcs.u16(),maker_source_royalty:bcs.u64(),
 })
-export async function marketBuyFixture(options:{newKiosk?:boolean;balances?:string[]}={}){
-  const snapshot:MarketBuySnapshot={schema:'native-market-buy-v1',soulId:bid(12),stateId:bid(14),bindingId:bid(13),seller:bid(70),sellerKioskId:bid(20),
+export async function marketBuyFixture(options:{newKiosk?:boolean;balances?:string[];quoteCommitment?:string}={}){
+  const snapshot:MarketBuySnapshot={schema:options.quoteCommitment?'native-market-buy-v2':'native-market-buy-v1',
+    ...(options.quoteCommitment?{quoteCommitment:options.quoteCommitment}:{}),soulId:bid(12),stateId:bid(14),bindingId:bid(13),seller:bid(70),sellerKioskId:bid(20),
     ownershipEpoch:'3',listingId:bid(22),priceAtomic:'1000000',creator:bid(71),makerCreator:bid(72),soulCreatorRoyaltyBps:250,makerSourceRoyaltyBps:750,
     protocolFeeRecipient:bid(73),buyer:buySigner.toSuiAddress(),buyerKioskId:options.newKiosk?null:bid(30),buyerKioskCapId:options.newKiosk?null:bid(31),purchaseAvailable:true,
     release:{network:'mainnet',protocolConfigId:bid(1),soulidityOriginalPackageId:bid(4),soulidityCallablePackageId:bid(5),

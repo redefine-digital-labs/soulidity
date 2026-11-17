@@ -132,3 +132,12 @@ it('rejects V6/family/payment substitutions instead of accepting old aliases',()
   expect(()=>readNativeMarketBuyTarget(f.target,{...env(),NEXT_PUBLIC_SOULIDITY_MARKET_CONFIG_V2_PACKAGE_ID:id(99)})).toThrow()
   expect(()=>readNativeMarketBuyTarget(f.target,{...env(),NEXT_PUBLIC_SOULIDITY_PAYMENT_COIN_TYPE:'0x2::sui::SUI'})).toThrow()
 })
+
+it('uses the exact package quote ABI marker and retains a chain-derived quote commitment for new purchases', async () => {
+  f.objects.get(id(5)).package.typeOrigins.push({moduleName:'market', datatypeName:'SoulSaleQuoteV1', packageId:id(5)})
+  const first = await f.read()
+  expect(first.schema).toBe('native-market-buy-v2')
+  expect(first.quoteCommitment).toMatch(/^[0-9a-f]{64}$/)
+  f.edit(id(30), NativeMarketConfigBcs, row => { row.fee_recipient = id(90) })
+  expect((await f.read()).quoteCommitment).not.toBe(first.quoteCommitment)
+})

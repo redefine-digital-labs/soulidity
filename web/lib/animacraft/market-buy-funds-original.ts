@@ -12,6 +12,9 @@ export type MarketBuyFundsOriginal = {
 const snapshotFields = ['schema', 'soulId', 'stateId', 'bindingId', 'seller', 'sellerKioskId', 'ownershipEpoch',
   'listingId', 'priceAtomic', 'creator', 'makerCreator', 'soulCreatorRoyaltyBps', 'makerSourceRoyaltyBps',
   'protocolFeeRecipient', 'buyer', 'buyerKioskId', 'buyerKioskCapId', 'purchaseAvailable'] as const satisfies readonly (keyof MarketBuySnapshot)[]
+function snapshotKeys(snapshot: MarketBuySnapshot): readonly (keyof MarketBuySnapshot)[] {
+  return snapshot?.schema === 'native-market-buy-v2' ? [...snapshotFields, 'quoteCommitment'] : snapshotFields
+}
 const releaseFields = ['network', 'protocolConfigId', 'soulidityOriginalPackageId', 'soulidityCallablePackageId',
   'soulidityCallableDigest', 'marketConfigV2Id', 'kioskRegistryId', 'soulTransferPolicyId', 'kioskPackageId',
   'paymentCoinType', 'writesEnabled'] as const satisfies readonly (keyof MarketBuySnapshot['release'])[]
@@ -31,7 +34,7 @@ export function createMarketBuyFundsOriginal(record: MarketBuyOperationRecord): 
   return {
     schema: MARKET_BUY_FUNDS_ORIGINAL,
     packet: pick(record, packetFields),
-    snapshot: { ...pick(record.snapshot, snapshotFields), release: pick(record.snapshot.release, releaseFields) },
+    snapshot: { ...pick(record.snapshot, snapshotKeys(record.snapshot)), release: pick(record.snapshot.release, releaseFields) },
     paymentCoins: record.paymentCoins.map(coin => pick(coin, paymentFields)),
   }
 }
@@ -47,7 +50,7 @@ export function parseMarketBuyFundsOriginal(value: unknown, soulId: string): Mar
   const file = value as MarketBuyFundsOriginal
   check(file.schema === MARKET_BUY_FUNDS_ORIGINAL, 'MARKET_BUY_FUNDS_ORIGINAL_SCHEMA')
   keys(file.packet, packetFields)
-  keys(file.snapshot, [...snapshotFields, 'release'])
+  keys(file.snapshot, [...snapshotKeys(file.snapshot), 'release'])
   keys(file.snapshot.release, releaseFields)
   check(file.snapshot.soulId === soulId, 'PURCHASE_ORIGINAL_SOUL_MISMATCH')
   check(Array.isArray(file.paymentCoins) && file.paymentCoins.length > 0 && file.paymentCoins.length <= 32, 'MARKET_BUY_FUNDS_ORIGINAL_PAYMENT')
