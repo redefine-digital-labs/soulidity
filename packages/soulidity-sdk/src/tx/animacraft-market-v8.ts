@@ -148,8 +148,10 @@ function buildSoulPurchase(input: AnimacraftV8SoulPurchase, quoteCommitment?: st
       kioskRegistryId: runtime.kioskRegistryId, kioskPackageId: runtime.kioskPackageId,
     } })
   const payment = buildExactPaymentCoin(tx, params.paymentCoinObjectIds, params.priceAtomic)
-  tx.moveCall({ target: call(runtime.soulidityCallablePackageId, quoteCommitment === undefined
-    ? 'buy_animacraft_v8_soul_fixed_price' : 'buy_animacraft_v8_soul_fixed_price_quoted'), arguments: [
+  const purchaseTarget = quoteCommitment === undefined
+    ? call(runtime.soulidityCallablePackageId, 'buy_animacraft_v8_soul_fixed_price')
+    : call(runtime.soulidityCallablePackageId, 'buy_animacraft_v8_soul_fixed_price_quoted')
+  tx.moveCall({ target: purchaseTarget, arguments: [
     tx.object(runtime.marketConfigV2Id), tx.object(runtime.kioskRegistryId), tx.object(runtime.soulTransferPolicyId),
     tx.object(params.provenanceBindingId), tx.object(params.sellerKioskId), buyer.buyerKiosk, buyer.buyerKioskCap,
     tx.object(params.soulStateId), tx.object(params.listingId),

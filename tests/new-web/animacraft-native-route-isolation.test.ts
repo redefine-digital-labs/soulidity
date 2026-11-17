@@ -32,7 +32,9 @@ describe('single native Animacraft route authority', () => {
   it('has no legacy mint/list/buy/cancel entrypoints or provenance authority', () => {
     const entrypoints = [...MARKET_SOURCE.matchAll(/^public fun (\w+)/gm)].map(match => match[1])
     expect(entrypoints.filter(name => name.includes('animacraft')).sort()).toEqual([
-      'buy_animacraft_v8_soul_fixed_price', 'cancel_animacraft_v8_soul_listing',
+      'animacraft_v8_soul_sale_quote_commitment',
+      'buy_animacraft_v8_soul_fixed_price', 'buy_animacraft_v8_soul_fixed_price_quoted',
+      'cancel_animacraft_v8_soul_listing',
       'list_animacraft_v8_soul_fixed_price', 'mint_animacraft_v8_in_personal_kiosk',
       'quote_animacraft_v8_soul_sale',
     ])
