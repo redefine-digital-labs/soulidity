@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MEMO · Soulidity</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/icons.js"></script>
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <button class="logo" data-view="all">
+          <svg width="36" height="36" viewBox="0 0 36 36">
+            <path fill="#ff6225" d="M2 3H34V28H14L6 35V28H2Z" />
+            <path
+              fill="none"
+              stroke="white"
+              stroke-width="3.5"
+              d="M9 22V11L18 18L27 11V22"
+            /></svg
+          >MEMO
+        </button>
+        <nav>
+          <button data-view="all">Feed</button
+          ><button data-view="saved">Saved</button
+          ><button data-view="mine">My messages</button>
+        </nav>
+        <div class="compare" role="group" aria-label="Compare feed layouts">
+          <button data-layout="a">A · Categories</button>
+          <button data-layout="b">B · Compact</button>
+        </div>
+        <label class="search"
+          ><i data-lucide="search"></i
+          ><input
+            id="query"
+            type="search"
+            placeholder="Search messages or addresses"
+            aria-label="Search messages or addresses"
+          /><kbd>/</kbd></label
+        >
+        <button
+          id="theme"
+          title="Switch theme"
+          aria-label="Switch theme"
+        ></button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="banner">
+        <canvas id="sky" width="540" height="90"></canvas
+        ><canvas id="art" width="220" height="65"></canvas>
+        <div class="headline">
+          <small id="live">Connecting</small>
+          <h1>Onchain stories</h1>
+          <p>Messages, new work and mints across chains.</p>
+        </div>
+      </section>
+      <div class="grid">
+        <section class="stream">
+          <div id="mail"></div>
+          <div id="kinds" role="group" aria-label="Post type">
+            <button data-kind="all">All</button
+            ><button data-kind="memo">
+              <i data-lucide="message-square"></i>Memos</button
+            ><button data-kind="media">
+              <i data-lucide="image"></i>Media
+            </button>
+          </div>
+          <div class="tabs">
+            <h2 id="title">Latest</h2>
+            <div class="sort">
+              <button data-sort="latest">Latest</button
+              ><button
+                data-sort="popular"
+                title="Ranked by messages per recipient in this sample"
+              >
+                <i data-lucide="flame"></i>Popular
+              </button>
+            </div>
+            <select id="lang" aria-label="Filter by language"></select>
+            <select id="network" aria-label="Filter by chain"></select
+            ><button
+              id="languages"
+              title="Show non-English posts"
+              aria-label="Show non-English posts"
+            >
+              <i data-lucide="languages"></i>
+            </button>
+          </div>
+          <div id="summary"></div>
+          <button id="new" hidden></button>
+          <div id="list"></div>
+          <div id="end"></div>
+        </section>
+        <aside>
+          <section class="stats">
+            <h3><span id="side">Chains</span> <span id="count"></span></h3>
+            <div id="networks"></div>
+          </section>
+          <footer>
+            MEMO is part of Soulidity. Sampled from public blockchains. Messages are unverified.
+            Translation sends the selected text to Google.<br /><button
+              id="about"
+            >
+              How MEMO works
+            </button>
+          </footer>
+        </aside>
+      </div>
+    </main>
+    <dialog id="modal"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>
